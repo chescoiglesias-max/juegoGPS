@@ -40,20 +40,47 @@ function generarMapaBase(lat, lng) {
 }
 generarMapaBase(mLat, mLng);
 
+let descargandoMapa = false;
+
 function cargarCallesReales(lat, lng) {
-  const q = `[out:json][timeout:10];way(around:500,${lat},${lng})["highway"];out geom;`;
+  if (descargandoMapa || mapaRealCargado) return;
+  descargandoMapa = true;
+  document.getElementById('estado-mapa').innerText = "Descargando calles...";
+  const q = `[out:json][timeout:15];way(around:600,${lat},${lng})["highway"];out geom;`;
   fetch("https://overpass-api.de", { method: "POST", body: "data=" + encodeURIComponent(q) })
     .then(r => r.json())
     .then(d => {
+      descargandoMapa = false;
       if (d && d.elements && d.elements.length > 0) {
         calles = d.elements.filter(el => el.geometry).map(el => ({
           tipo: el.tags && (el.tags.highway === 'primary' || el.tags.highway === 'secondary') ? 'avenida' : 'calle',
           geometry: el.geometry
         }));
         mapaRealCargado = true;
-        document.getElementById('estado-mapa').innerText = "Sala " + sala + " • Mapa Real";
+        document.getElementById('estado-mapa').innerText = `Mapa Real (${calles.length} calles)`;
+        dibujarRadar();
+      } else {
+        document.getElementById('estado-mapa').innerText = "Sin calles cerca";
       }
-    }).catch(() => {});
+    }).catch(() => {
+      descargandoMapa = false;
+      document.getElementById('estado-mapa').innerText = "Error red mapa (reintentando)";
+    });
+}
+
+function alRecibirGPS(p) {
+  const primeraVez = (mLat === 43.3048 && mLng === -8.5082);
+  mLat = p.coords.latitude;
+  mLng = p.coords.longitude;
+  const prec = Math.round(p.coords.accuracy);
+  if (!mapaRealCargado) {
+    document.getElementById('estado-mapa').innerText = `GPS OK (±${prec}m)`;
+    cargarCallesReales(mLat, mLng);
+  }
+  if (primeraVez) {
+    evaluarBlancos();
+    dibujarRadar();
+  }
 }
 
 function iniciarSensores() {
@@ -63,18 +90,20 @@ function iniciarSensores() {
       .then(s => { v.srcObject = s; }).catch(() => {});
   }
   if ("geolocation" in navigator) {
-    navigator.geolocation.watchPosition(p => {
-      mLat = p.coords.latitude;
-      mLng = p.coords.longitude;
-      if (!mapaRealCargado) {
-        generarMapaBase(mLat, mLng);
-        cargarCallesReales(mLat, mLng);
-      }
-    }, () => {}, { enableHighAccuracy: true, maximumAge: 2000 });
+    document.getElementById('estado-mapa').innerText = "Buscando GPS...";
+    // 1. Lectura rápida por red/antenas para ubicarte al instante
+    navigator.geolocation.getCurrentPosition(alRecibirGPS, () => {}, {
+      enableHighAccuracy: false, timeout: 6000, maximumAge: 30000
+    });
+    // 2. Seguimiento continuo de alta precisión para caminar
+    navigator.geolocation.watchPosition(alRecibirGPS, (err) => {
+      document.getElementById('estado-mapa').innerText = "GPS Error: " + err.message;
+    }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 2000 });
   }
   window.addEventListener('deviceorientationabsolute', e => procesarBrujula(e, true), true);
   window.addEventListener('deviceorientation', e => procesarBrujula(e, false), true);
 }
+
 
 function procesarBrujula(e, esAbs) {
   if (esAbs) usandoAbsoluta = true;
