@@ -77,12 +77,13 @@ function cargarCallesReales(lat, lng) {
         document.getElementById('estado-mapa').innerText = "Zona sin calles OSM";
       }
     })
-    .catch(() => {
+        .catch(err => {
       descargandoMapa = false;
       indiceServidor++;
-      document.getElementById('estado-mapa').innerText = "Reintentando servidor...";
-      setTimeout(() => cargarCallesReales(lat, lng), 2500);
+      document.getElementById('estado-mapa').innerText = "Error: " + (err.message || "Red");
+      setTimeout(() => cargarCallesReales(mLat, mLng), 4000);
     });
+
 }
 
 
