@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>FPS GPS Online</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0;user-select:none}
+html,body{width:100%;height:100%;background:#050811;color:#fff;font-family:sans-serif;overflow:hidden}
+#lobby{position:fixed;inset:0;background:#050811;z-index:100;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px}
+#lobby h2{color:#38bdf8;font-size:22px}
+#lobby input,#lobby button{width:100%;max-width:280px;padding:13px;border-radius:8px;font-size:16px}
+#lobby input{border:1px solid #334155;background:#0f172a;color:#fff;text-align:center}
+#lobby button{border:none;background:#0284c7;color:#fff;font-weight:bold}
+#visor{position:relative;width:100%;height:56%;background:#111;overflow:hidden}
+video{width:100%;height:100%;object-fit:cover}
+#hud{position:absolute;top:10px;left:10px;right:10px;display:flex;justify-content:space-between;background:rgba(0,0,0,.8);padding:8px 12px;border-radius:8px;font-size:12px;font-weight:bold;z-index:20;border:1px solid #334155}
+.hp{color:#4ade80}.rumbo{color:#38bdf8}.ehp{color:#f87171}
+#alerta{position:absolute;top:50px;left:50%;transform:translateX(-50%);background:#dc2626;padding:5px 14px;border-radius:20px;font-size:12px;font-weight:bold;display:none;z-index:20}
+#mirilla{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:68px;height:68px;border:2px solid rgba(255,255,255,.8);border-radius:50%;pointer-events:none;z-index:20}
+#mirilla::after{content:'';position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:6px;height:6px;background:#fff;border-radius:50%}
+#mirilla.on{border-color:#ef4444;transform:translate(-50%,-50%) scale(1.15);box-shadow:0 0 15px #ef4444}
+#mirilla.on::after{background:#ef4444}
+#btn-fuego{position:absolute;bottom:15px;right:15px;width:78px;height:78px;border-radius:50%;background:rgba(220,38,38,.9);border:3px solid #fff;color:#fff;font-weight:bold;z-index:20}
+#info{position:absolute;bottom:15px;left:15px;background:rgba(0,0,0,.8);padding:6px 10px;border-radius:8px;font-size:12px;z-index:20;color:#cbd5e1}
+#zona-inferior{position:relative;width:100%;height:44%;background:#090d16;border-top:2px solid #38bdf8;display:flex;align-items:center;justify-content:center}
+#estado-mapa{position:absolute;top:10px;left:10px;background:rgba(15,23,42,.85);color:#38bdf8;padding:5px 9px;border-radius:6px;font-size:11px;z-index:15}
+#btn-revivir{position:absolute;top:10px;right:10px;background:#16a34a;border:none;color:#fff;padding:7px 12px;border-radius:8px;font-size:12px;font-weight:bold;z-index:15;display:none}
+</style>
+</head>
+<body>
+<div id="lobby">
+  <h2>FPS GPS MULTIJUGADOR</h2>
+  <input id="inp-nombre" placeholder="Tu nombre" maxlength="12">
+  <input id="inp-sala" value="ARTEIXO1" maxlength="12">
+  <button id="btn-entrar">ENTRAR A LA PARTIDA</button>
+  <p id="msg-error" style="color:#f87171;font-size:13px"></p>
+</div>
+<div id="visor">
+  <video id="video" autoplay playsinline></video>
+  <div id="hud"><span class="hp" id="t-hp">TÚ: 100 HP</span><span class="rumbo" id="t-rumbo">Rumbo: 0°</span><span class="ehp" id="t-rivales">Rivales: 0</span></div>
+  <div id="alerta">¡ENEMIGO EN MIRA!</div>
+  <div id="mirilla"></div>
+  <div id="info">Esperando jugadores...</div>
+  <button id="btn-fuego">FUEGO</button>
+</div>
+<div id="zona-inferior">
+  <div id="estado-mapa">Radar Online</div>
+  <canvas id="radar"></canvas>
+  <button id="btn-revivir">REVIVIR</button>
+</div>
+<script src="app.js"></script>
+<script>
+document.getElementById('btn-entrar').onclick = function() {
+  if (typeof entrarPartida === 'function') {
+    entrarPartida();
+  } else {
+    document.getElementById('msg-error').innerText = "Error: falta subir app.js junto a index.html";
+  }
+};
+</script>
+</body>
+</html>
