@@ -21,13 +21,19 @@ document.getElementById('btn-fuego').onclick = disparar;
 document.getElementById('btn-revivir').onclick = revivir;
 
 function entrarPartida() {
+  // Pedir permiso de brújula específico para iPhone (iOS 13+)
+  if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
+    DeviceOrientationEvent.requestPermission().catch(() => {});
+  }
   miNombre = document.getElementById('inp-nombre').value.trim() || "Jugador";
   sala = document.getElementById('inp-sala').value.trim().toUpperCase() || "ARTEIXO1";
   document.getElementById('lobby').style.display = 'none';
+  crearCrucetaInterior();
   ajustarCanvas();
   iniciarSensores();
   iniciarRed();
 }
+
 
 function generarMapaBase(lat, lng) {
   if (mapaRealCargado) return;
