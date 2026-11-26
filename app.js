@@ -4,6 +4,10 @@ let miId = "jug_" + Math.random().toString(36).substr(2, 6);
 let miNombre = "Jugador";
 let sala = "ARTEIXO1";
 let miHP = 100;
+let balas = 8;
+let maxBalas = 8;
+let recargando = false;
+let misKills = 0;
 let mLat = 43.3048;
 let mLng = -8.5082;
 let rumboAct = 0;
@@ -275,3 +279,66 @@ pad.style.cssText = 'position:absolute;bottom:10px;left:10px;display:grid;grid-t
   pad.appendChild(el);
 });
 document.getElementById('zona-inferior').appendChild(pad);
+const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+function sonar(tipo) {
+  try {
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.connect(gain); gain.connect(audioCtx.destination);
+    const t = audioCtx.currentTime;
+    if (tipo === 'tiro') {
+      osc.type = 'sawtooth'; osc.frequency.setValueAtTime(180, t); osc.frequency.exponentialRampToValueAtTime(40, t + 0.15);
+      gain.gain.setValueAtTime(0.4, t); gain.gain.exponentialRampToValueAtTime(0.01, t + 0.15);
+      osc.start(t); osc.stop(t + 0.15);
+    } else if (tipo === 'vacio') {
+      osc.type = 'square'; osc.frequency.setValueAtTime(600, t);
+      gain.gain.setValueAtTime(0.15, t); gain.gain.exponentialRampToValueAtTime(0.01, t + 0.05);
+      osc.start(t); osc.stop(t + 0.05);
+    } else if (tipo === 'recarga') {
+      osc.type = 'triangle'; osc.frequency.setValueAtTime(300, t); osc.frequency.setValueAtTime(520, t + 0.12);
+      gain.gain.setValueAtTime(0.25, t); gain.gain.exponentialRampToValueAtTime(0.01, t + 0.25);
+      osc.start(t); osc.stop(t + 0.25);
+    } else if (tipo === 'hit') {
+      osc.type = 'sine'; osc.frequency.setValueAtTime(950, t);
+      gain.gain.setValueAtTime(0.35, t); gain.gain.exponentialRampToValueAtTime(0.01, t + 0.09);
+      osc.start(t); osc.stop(t + 0.09);
+    }
+  } catch (e) {}
+}
+
+document.getElementById('btn-recarga').onclick = function() {
+  if (recargando || balas === maxBalas) return;
+  recargando = true;
+  document.getElementById('t-ammo').innerText = "Recargando...";
+  sonar('recarga');
+  setTimeout(() => {
+    balas = maxBalas;
+    recargando = false;
+    document.getElementById('t-ammo').innerText = `Balas: ${balas}/${maxBalas}`;
+  }, 1200);
+};
+
+document.getElementById('btn-fuego').onclick = function() {
+  if (miHP <= 0 || recargando) return;
+  if (balas <= 0) { sonar('vacio'); return; }
+  balas--;
+  document.getElementById('t-ammo').innerText = `Balas: ${balas}/${maxBalas}`;
+  sonar('tiro');
+  const v = document.getElementById('visor');
+  v.style.boxShadow = "inset 0 0 40px rgba(255,255,255,.6)";
+  try { if (navigator.vibrate) navigator.vibrate(60); } catch (e) {}
+  setTimeout(() => { v.style.boxShadow = "none"; }, 100);
+  if (blancoActual) {
+    sonar('hit');
+    const vidaAntes = blancoActual.hp ?? 100;
+    const nv = Math.max(0, vidaAntes - 25);
+    if (vidaAntes > 0 && nv === 0) {
+      misKills++;
+      document.getElementById('t-kills').innerText = `Kills: ${misKills}`;
+    }
+    fetch(`${DB_URL}/salas/${sala}/${blancoActual.id}.json`, {
+      method: 'PATCH', body: JSON.stringify({ hp: nv })
+    });
+  }
+};
