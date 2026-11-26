@@ -42,13 +42,27 @@ generarMapaBase(mLat, mLng);
 
 let descargandoMapa = false;
 
+let indiceServidor = 0;
+const SERVIDORES_OSM = [
+  "https://overpass-api.de",
+  "https://overpass-api.de",
+  "https://overpass-api.de"
+];
+
 function cargarCallesReales(lat, lng) {
   if (descargandoMapa || mapaRealCargado) return;
   descargandoMapa = true;
-  document.getElementById('estado-mapa').innerText = "Descargando calles...";
-  const q = `[out:json][timeout:15];way(around:600,${lat},${lng})["highway"];out geom;`;
-  fetch("https://overpass-api.de", { method: "POST", body: "data=" + encodeURIComponent(q) })
-    .then(r => r.json())
+  document.getElementById('estado-mapa').innerText = "Cargando calles...";
+  
+  const srv = SERVIDORES_OSM[indiceServidor % SERVIDORES_OSM.length];
+  const consulta = `[out:json][timeout:10];way(around:400,${lat},${lng})["highway"];out geom;`;
+  const url = srv + "?data=" + encodeURIComponent(consulta);
+
+  fetch(url)
+    .then(r => {
+      if (!r.ok) throw new Error("HTTP " + r.status);
+      return r.json();
+    })
     .then(d => {
       descargandoMapa = false;
       if (d && d.elements && d.elements.length > 0) {
@@ -60,13 +74,17 @@ function cargarCallesReales(lat, lng) {
         document.getElementById('estado-mapa').innerText = `Mapa Real (${calles.length} calles)`;
         dibujarRadar();
       } else {
-        document.getElementById('estado-mapa').innerText = "Sin calles cerca";
+        document.getElementById('estado-mapa').innerText = "Zona sin calles OSM";
       }
-    }).catch(() => {
+    })
+    .catch(() => {
       descargandoMapa = false;
-      document.getElementById('estado-mapa').innerText = "Error red mapa (reintentando)";
+      indiceServidor++;
+      document.getElementById('estado-mapa').innerText = "Reintentando servidor...";
+      setTimeout(() => cargarCallesReales(lat, lng), 2500);
     });
 }
+
 
 function alRecibirGPS(p) {
   const primeraVez = (mLat === 43.3048 && mLng === -8.5082);
