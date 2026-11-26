@@ -280,32 +280,84 @@ pad.style.cssText = 'position:absolute;bottom:10px;left:10px;display:grid;grid-t
 });
 document.getElementById('zona-inferior').appendChild(pad);
 const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+function crearRuido(duracion) {
+  const bufferSize = audioCtx.sampleRate * duracion;
+  const buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+  const data = buffer.getChannelData(0);
+  for (let i = 0; i < bufferSize; i++) data[i] = Math.random() * 2 - 1;
+  const ruido = audioCtx.createBufferSource();
+  ruido.buffer = buffer;
+  return ruido;
+}
+
 function sonar(tipo) {
   try {
     if (audioCtx.state === 'suspended') audioCtx.resume();
-    const osc = audioCtx.createOscillator();
-    const gain = audioCtx.createGain();
-    osc.connect(gain); gain.connect(audioCtx.destination);
     const t = audioCtx.currentTime;
+
     if (tipo === 'tiro') {
-      osc.type = 'sawtooth'; osc.frequency.setValueAtTime(180, t); osc.frequency.exponentialRampToValueAtTime(40, t + 0.15);
-      gain.gain.setValueAtTime(0.4, t); gain.gain.exponentialRampToValueAtTime(0.01, t + 0.15);
-      osc.start(t); osc.stop(t + 0.15);
+      // 1. Explosión de pólvora (ruido filtrado)
+      const ruido = crearRuido(0.28);
+      const filtro = audioCtx.createBiquadFilter();
+      filtro.type = 'lowpass';
+      filtro.frequency.setValueAtTime(1400, t);
+      filtro.frequency.exponentialRampToValueAtTime(120, t + 0.25);
+      const gainR = audioCtx.createGain();
+      gainR.gain.setValueAtTime(0.9, t);
+      gainR.gain.exponentialRampToValueAtTime(0.01, t + 0.28);
+      ruido.connect(filtro); filtro.connect(gainR); gainR.connect(audioCtx.destination);
+      ruido.start(t);
+
+      // 2. Golpe grave de impacto del arma
+      const osc = audioCtx.createOscillator();
+      const gainO = audioCtx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(160, t);
+      osc.frequency.exponentialRampToValueAtTime(32, t + 0.14);
+      gainO.gain.setValueAtTime(0.8, t);
+      gainO.gain.exponentialRampToValueAtTime(0.01, t + 0.14);
+      osc.connect(gainO); gainO.connect(audioCtx.destination);
+      osc.start(t); osc.stop(t + 0.14);
+
     } else if (tipo === 'vacio') {
-      osc.type = 'square'; osc.frequency.setValueAtTime(600, t);
-      gain.gain.setValueAtTime(0.15, t); gain.gain.exponentialRampToValueAtTime(0.01, t + 0.05);
-      osc.start(t); osc.stop(t + 0.05);
+      // Clic seco de gatillo sin bala
+      const ruido = crearRuido(0.03);
+      const filtro = audioCtx.createBiquadFilter();
+      filtro.type = 'highpass'; filtro.frequency.value = 2200;
+      const gain = audioCtx.createGain();
+      gain.gain.setValueAtTime(0.4, t);
+      ruido.connect(filtro); filtro.connect(gain); gain.connect(audioCtx.destination);
+      ruido.start(t);
+
     } else if (tipo === 'recarga') {
-      osc.type = 'triangle'; osc.frequency.setValueAtTime(300, t); osc.frequency.setValueAtTime(520, t + 0.12);
-      gain.gain.setValueAtTime(0.25, t); gain.gain.exponentialRampToValueAtTime(0.01, t + 0.25);
-      osc.start(t); osc.stop(t + 0.25);
+      // Doble chasquido metálico (sacar y meter cargador)
+      [0, 0.35].forEach((retraso, idx) => {
+        const ruido = crearRuido(0.06);
+        const filtro = audioCtx.createBiquadFilter();
+        filtro.type = 'bandpass';
+        filtro.frequency.value = idx === 0 ? 1800 : 2600;
+        const gain = audioCtx.createGain();
+        gain.gain.setValueAtTime(0.5, t + retraso);
+        gain.gain.exponentialRampToValueAtTime(0.01, t + retraso + 0.06);
+        ruido.connect(filtro); filtro.connect(gain); gain.connect(audioCtx.destination);
+        ruido.start(t + retraso);
+      });
+
     } else if (tipo === 'hit') {
-      osc.type = 'sine'; osc.frequency.setValueAtTime(950, t);
-      gain.gain.setValueAtTime(0.35, t); gain.gain.exponentialRampToValueAtTime(0.01, t + 0.09);
-      osc.start(t); osc.stop(t + 0.09);
+      // Confirmación nítida de impacto tipo Call of Duty
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(1400, t);
+      osc.frequency.exponentialRampToValueAtTime(900, t + 0.06);
+      gain.gain.setValueAtTime(0.45, t);
+      gain.gain.exponentialRampToValueAtTime(0.01, t + 0.06);
+      osc.connect(gain); gain.connect(audioCtx.destination);
+      osc.start(t); osc.stop(t + 0.06);
     }
   } catch (e) {}
 }
+
 
 document.getElementById('btn-recarga').onclick = function() {
   if (recargando || balas === maxBalas) return;
