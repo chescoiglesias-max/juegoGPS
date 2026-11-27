@@ -109,7 +109,7 @@ function actualizarCapaMapa() {
   let html = "";
   for (let dy = -1; dy <= 1; dy++) {
     for (let dx = -1; dx <= 1; dx++) {
-      html += `<img src="https://cartocdn.com{z}/${txC + dx}/${tyC + dy}.png">`;
+      html += `<img src="https://arcgisonline.com${z}/${tyC + dy}/${txC + dx}" style="filter:invert(90%) hue-rotate(180deg) contrast(115%)">`;
     }
   }
   capa.innerHTML = html;
