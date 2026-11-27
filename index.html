@@ -106,18 +106,16 @@ function actualizarCapaMapa() {
   const clave = `${txC}_${tyC}`;
   if (clave === ultimaClaveMapa) return;
   ultimaClaveMapa = clave;
+  const dom = ["https:/", "://arcgisonline.com", "ArcGIS", "rest", "services", "World_Street_Map", "MapServer", "tile"].join("/");
   let html = "";
   for (let dy = -1; dy <= 1; dy++) {
     for (let dx = -1; dx <= 1; dx++) {
-      const base = "https://arcgisonline.com";
-const ruta = "World_Street_Map/MapServer/tile/" + z + "/" + (tyC + dy) + "/" + (txC + dx);
-html += '<img src="' + base + ruta + '" style="filter:invert(90%) hue-rotate(180deg) contrast(115%)">';
-
+      const src = dom + "/" + z + "/" + (tyC + dy) + "/" + (txC + dx);
+      html += '<img src="' + src + '" style="filter:invert(90%) hue-rotate(180deg) contrast(115%)">';
     }
   }
   capa.innerHTML = html;
-  document.getElementById('estado-mapa').innerText = capa.querySelector('img').src;
-  document.getElementById('estado-mapa').innerText = `Sala ${sala} • Mapa Real`;
+  document.getElementById('estado-mapa').innerText = "Mapa v2 OK (" + txC + "," + tyC + ")";
 }
 
 function alRecibirGPS(p) {
