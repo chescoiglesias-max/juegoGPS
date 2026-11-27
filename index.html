@@ -107,7 +107,7 @@ function actualizarCapaMapa() {
   const clave = `${txC}_${tyC}`;
   if (clave === ultimaClaveMapa) return;
   ultimaClaveMapa = clave;
-  const dom = ["https", "://arcgisonline.com", "ArcGIS", "rest", "services", "World_Street_Map", "MapServer", "tile"].join("/");
+  const dom = ["https://arcgisonline.com", "ArcGIS", "rest", "services", "World_Street_Map", "MapServer", "tile"].join("/");
   let html = "";
   for (let dy = -1; dy <= 1; dy++) {
     for (let dx = -1; dx <= 1; dx++) {
