@@ -24,9 +24,11 @@ video{width:100%;height:100%;object-fit:cover}
 #btn-fuego{position:absolute;bottom:15px;right:15px;width:78px;height:78px;border-radius:50%;background:rgba(220,38,38,.9);border:3px solid #fff;color:#fff;font-weight:bold;z-index:20}
 #btn-recarga{position:absolute;bottom:25px;right:105px;padding:12px 14px;border-radius:12px;background:rgba(15,23,42,.9);border:2px solid #facc15;color:#facc15;font-weight:bold;font-size:12px;z-index:20}
 #info{position:absolute;bottom:15px;left:15px;background:rgba(0,0,0,.8);padding:6px 10px;border-radius:8px;font-size:12px;z-index:20;color:#cbd5e1}
-#zona-inferior{position:relative;width:100%;height:44%;background:#090d16;border-top:2px solid #38bdf8;display:flex;align-items:center;justify-content:center}
+#zona-inferior{position:relative;width:100%;height:44%;background:#090d16;border-top:2px solid #38bdf8;display:flex;align-items:center;justify-content:center;overflow:hidden}
 #estado-mapa{position:absolute;top:10px;left:10px;background:rgba(15,23,42,.85);color:#38bdf8;padding:5px 9px;border-radius:6px;font-size:11px;z-index:15}
 #btn-revivir{position:absolute;top:10px;right:10px;background:#16a34a;border:none;color:#fff;padding:7px 12px;border-radius:8px;font-size:12px;font-weight:bold;z-index:15;display:none}
+#capa-teselas{position:absolute;width:768px;height:768px;pointer-events:none;z-index:1;display:grid;grid-template-columns:repeat(3,256px)}
+#capa-teselas img{width:256px;height:256px;display:block}
 </style>
 </head>
 <body>
@@ -47,6 +49,7 @@ video{width:100%;height:100%;object-fit:cover}
 </div>
 <div id="zona-inferior">
   <div id="estado-mapa">Radar Online</div>
+  <div id="capa-teselas"></div>
   <canvas id="radar"></canvas>
   <button id="btn-revivir">REVIVIR</button>
 </div>
@@ -91,19 +94,26 @@ function crearCrucetaInterior() {
   document.getElementById('zona-inferior').appendChild(pad);
 }
 
-function obtenerTesela(z, x, y) {
-  const clave = `${z}_${x}_${y}`;
-  if (cacheTeselas[clave]) return cacheTeselas[clave];
-  const img = new Image();
-  img.crossOrigin = "anonymous";
-  img.src = `https://cartocdn.com{z}/${x}/${y}.png`;
-  img.onload = () => {
-    mapaRealCargado = true;
-    document.getElementById('estado-mapa').innerText = `Sala ${sala} • Mapa Real`;
-    dibujarRadar();
-  };
-  cacheTeselas[clave] = img;
-  return img;
+let ultimaClaveMapa = "";
+function actualizarCapaMapa() {
+  const z = 17, n = Math.pow(2, z), xF = (mLng + 180) / 360 * n;
+  const yF = (1 - Math.log(Math.tan(mLat * Math.PI / 180) + 1 / Math.cos(mLat * Math.PI / 180)) / Math.PI) / 2 * n;
+  const txC = Math.floor(xF), tyC = Math.floor(yF);
+  const offX = (xF - txC) * 256, offY = (yF - tyC) * 256;
+  const capa = document.getElementById('capa-teselas');
+  capa.style.transform = `translate(${128 - offX}px, ${128 - offY}px) rotate(${-rumboAct}deg)`;
+  capa.style.transformOrigin = `${256 + offX}px ${256 + offY}px`;
+  const clave = `${txC}_${tyC}`;
+  if (clave === ultimaClaveMapa) return;
+  ultimaClaveMapa = clave;
+  let html = "";
+  for (let dy = -1; dy <= 1; dy++) {
+    for (let dx = -1; dx <= 1; dx++) {
+      html += `<img src="https://cartocdn.com{z}/${txC + dx}/${tyC + dy}.png">`;
+    }
+  }
+  capa.innerHTML = html;
+  document.getElementById('estado-mapa').innerText = `Sala ${sala} • Mapa Real`;
 }
 
 function alRecibirGPS(p) {
@@ -277,20 +287,9 @@ function ajustarCanvas() {
 window.addEventListener('resize', ajustarCanvas);
 
 function dibujarRadar() {
+  actualizarCapaMapa();
   const w = canvas.width, h = canvas.height, cx = w / 2, cy = h / 2, r = w / 2 - 6;
   ctx.clearRect(0, 0, w, h);
-  ctx.save(); ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.clip();
-  ctx.translate(cx, cy); ctx.rotate(-rumboAct * Math.PI / 180);
-  const z = 17, n = Math.pow(2, z), xF = (mLng + 180) / 360 * n;
-  const yF = (1 - Math.log(Math.tan(mLat * Math.PI / 180) + 1 / Math.cos(mLat * Math.PI / 180)) / Math.PI) / 2 * n;
-  const txC = Math.floor(xF), tyC = Math.floor(yF), tam = 256, offX = (xF - txC) * tam, offY = (yF - tyC) * tam;
-  for (let dy = -1; dy <= 1; dy++) {
-    for (let dx = -1; dx <= 1; dx++) {
-      const img = obtenerTesela(z, txC + dx, tyC + dy);
-      if (img.complete && img.naturalWidth > 0) ctx.drawImage(img, dx * tam - offX, dy * tam - offY, tam, tam);
-    }
-  }
-  ctx.restore();
   ctx.strokeStyle = 'rgba(56,189,248,0.55)'; ctx.lineWidth = 1.5;
   for (let i = 1; i <= 3; i++) { ctx.beginPath(); ctx.arc(cx, cy, (r / 3) * i, 0, Math.PI * 2); ctx.stroke(); }
   ctx.fillStyle = 'rgba(56,189,248,0.22)'; ctx.beginPath(); ctx.moveTo(cx, cy);
