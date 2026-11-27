@@ -109,7 +109,10 @@ function actualizarCapaMapa() {
   let html = "";
   for (let dy = -1; dy <= 1; dy++) {
     for (let dx = -1; dx <= 1; dx++) {
-      html += `<img src="https://arcgisonline.com${z}/${tyC + dy}/${txC + dx}" style="filter:invert(90%) hue-rotate(180deg) contrast(115%)">`;
+      const base = "https://arcgisonline.com";
+const ruta = "World_Street_Map/MapServer/tile/" + z + "/" + (tyC + dy) + "/" + (txC + dx);
+html += '<img src="' + base + ruta + '" style="filter:invert(90%) hue-rotate(180deg) contrast(115%)">';
+
     }
   }
   capa.innerHTML = html;
