@@ -113,6 +113,7 @@ function actualizarCapaMapa() {
     }
   }
   capa.innerHTML = html;
+  document.getElementById('estado-mapa').innerText = capa.querySelector('img').src;
   document.getElementById('estado-mapa').innerText = `Sala ${sala} • Mapa Real`;
 }
 
