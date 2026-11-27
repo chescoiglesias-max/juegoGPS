@@ -7,92 +7,34 @@ let mLat = 43.3048, mLng = -8.5082, rumboAct = 0, usandoAbsoluta = false;
 let rivales = {}, blancoActual = null, calles = [];
 let mapaRealCargado = false, descargandoMapa = false, gpsBloqueadoManual = false, indiceServidor = 0;
 
-const SERVIDORES_OSM = [
-  "https://overpass-api.de",
-  "https://overpass-api.de",
-  "https://overpass-api.de"
-];
+const cacheTeselas = {};
 
-function entrarPartida() {
-  if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
-    DeviceOrientationEvent.requestPermission().catch(() => {});
-  }
-  miNombre = document.getElementById('inp-nombre').value.trim() || "Jugador";
-  sala = document.getElementById('inp-sala').value.trim().toUpperCase() || "ARTEIXO1";
-  document.getElementById('lobby').style.display = 'none';
-  crearCrucetaInterior();
-  ajustarCanvas();
-  iniciarSensores();
-  iniciarRed();
-}
-
-function crearCrucetaInterior() {
-  const pad = document.createElement('div');
-  pad.style.cssText = 'position:absolute;bottom:10px;left:10px;display:grid;grid-template-columns:repeat(3,32px);gap:4px;z-index:25';
-  [['',''],['▲','N'],['',''],['◀','O'],['▼','S'],['▶','E']].forEach(b => {
-    const el = document.createElement('button');
-    el.innerText = b;
-    el.style.cssText = b ? 'height:32px;background:#0f172a;border:1px solid #38bdf8;color:#38bdf8;border-radius:6px' : 'visibility:hidden';
-    if (b) el.onclick = () => {
-      gpsBloqueadoManual = true;
-      if (b === 'N') mLat += 0.00005; if (b === 'S') mLat -= 0.00005;
-      if (b === 'E') mLng += 0.00005; if (b === 'O') mLng -= 0.00005;
-      evaluarBlancos(); dibujarRadar();
-    };
-    pad.appendChild(el);
-  });
-  document.getElementById('zona-inferior').appendChild(pad);
-}
-
-function generarMapaBase(lat, lng) {
-  if (mapaRealCargado) return;
-  calles = [];
-  const p = 0.00045;
-  for (let i = -4; i <= 4; i++) {
-    calles.push({ tipo: 'calle', geometry: [{ lat: lat - 0.002, lon: lng + i * p }, { lat: lat + 0.002, lon: lng + i * p }] });
-    calles.push({ tipo: 'calle', geometry: [{ lat: lat + i * p, lon: lng - 0.0025 }, { lat: lat + i * p, lon: lng + 0.0025 }] });
-  }
-}
-generarMapaBase(mLat, mLng);
-
-function cargarCallesReales(lat, lng) {
-  if (descargandoMapa || mapaRealCargado) return;
-  descargandoMapa = true;
-  document.getElementById('estado-mapa').innerText = "Cargando calles...";
-  const srv = SERVIDORES_OSM[indiceServidor % SERVIDORES_OSM.length];
-  const consulta = `[out:json][timeout:10];way(around:400,${lat},${lng})["highway"];out geom;`;
-  fetch(srv + "?data=" + encodeURIComponent(consulta))
-    .then(r => { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
-    .then(d => {
-      descargandoMapa = false;
-      if (d && d.elements && d.elements.length > 0) {
-        calles = d.elements.filter(el => el.geometry).map(el => ({
-          tipo: el.tags && (el.tags.highway === 'primary' || el.tags.highway === 'secondary') ? 'avenida' : 'calle',
-          geometry: el.geometry
-        }));
-        mapaRealCargado = true;
-        document.getElementById('estado-mapa').innerText = `Mapa Real (${calles.length} calles)`;
-        dibujarRadar();
-      }
-    })
-    .catch(err => {
-      descargandoMapa = false;
-      indiceServidor++;
-      document.getElementById('estado-mapa').innerText = "Reintentando (" + (err.message || "Red") + ")";
-      setTimeout(() => cargarCallesReales(mLat, mLng), 4000);
-    });
+function obtenerTesela(z, x, y) {
+  const clave = `${z}_${x}_${y}`;
+  if (cacheTeselas[clave]) return cacheTeselas[clave];
+  const img = new Image();
+  img.crossOrigin = "anonymous";
+  img.src = `https://cartocdn.com{z}/${x}/${y}.png`;
+  img.onload = () => {
+    mapaRealCargado = true;
+    document.getElementById('estado-mapa').innerText = `Sala ${sala} • Mapa Real`;
+    dibujarRadar();
+  };
+  cacheTeselas[clave] = img;
+  return img;
 }
 
 function alRecibirGPS(p) {
   if (gpsBloqueadoManual) return;
-  mLat = p.coords.latitude; mLng = p.coords.longitude;
+  mLat = p.coords.latitude;
+  mLng = p.coords.longitude;
   if (!mapaRealCargado) {
     document.getElementById('estado-mapa').innerText = `GPS OK (±${Math.round(p.coords.accuracy)}m)`;
-    generarMapaBase(mLat, mLng);
-    cargarCallesReales(mLat, mLng);
   }
-  evaluarBlancos(); dibujarRadar();
+  evaluarBlancos();
+  dibujarRadar();
 }
+
 
 function iniciarSensores() {
   const v = document.getElementById('video');
