@@ -4,10 +4,39 @@ let miId = "jug_" + Math.random().toString(36).substr(2, 6);
 let miNombre = "Jugador", sala = "ARTEIXO1", miHP = 100;
 let balas = 8, maxBalas = 8, recargando = false, misKills = 0, ultimoBotiquin = 0;
 let mLat = 43.3048, mLng = -8.5082, rumboAct = 0, usandoAbsoluta = false;
-let rivales = {}, blancoActual = null, calles = [];
-let mapaRealCargado = false, descargandoMapa = false, gpsBloqueadoManual = false, indiceServidor = 0;
-
+let rivales = {}, blancoActual = null, mapaRealCargado = false, gpsBloqueadoManual = false;
 const cacheTeselas = {};
+
+function entrarPartida() {
+  if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
+    DeviceOrientationEvent.requestPermission().catch(() => {});
+  }
+  miNombre = document.getElementById('inp-nombre').value.trim() || "Jugador";
+  sala = document.getElementById('inp-sala').value.trim().toUpperCase() || "ARTEIXO1";
+  document.getElementById('lobby').style.display = 'none';
+  crearCrucetaInterior();
+  ajustarCanvas();
+  iniciarSensores();
+  iniciarRed();
+}
+
+function crearCrucetaInterior() {
+  const pad = document.createElement('div');
+  pad.style.cssText = 'position:absolute;bottom:10px;left:10px;display:grid;grid-template-columns:repeat(3,32px);gap:4px;z-index:25';
+  [['',''],['▲','N'],['',''],['◀','O'],['▼','S'],['▶','E']].forEach(b => {
+    const el = document.createElement('button');
+    el.innerText = b;
+    el.style.cssText = b ? 'height:32px;background:#0f172a;border:1px solid #38bdf8;color:#38bdf8;border-radius:6px' : 'visibility:hidden';
+    if (b) el.onclick = () => {
+      gpsBloqueadoManual = true;
+      if (b === 'N') mLat += 0.00005; if (b === 'S') mLat -= 0.00005;
+      if (b === 'E') mLng += 0.00005; if (b === 'O') mLng -= 0.00005;
+      evaluarBlancos(); dibujarRadar();
+    };
+    pad.appendChild(el);
+  });
+  document.getElementById('zona-inferior').appendChild(pad);
+}
 
 function obtenerTesela(z, x, y) {
   const clave = `${z}_${x}_${y}`;
@@ -26,15 +55,12 @@ function obtenerTesela(z, x, y) {
 
 function alRecibirGPS(p) {
   if (gpsBloqueadoManual) return;
-  mLat = p.coords.latitude;
-  mLng = p.coords.longitude;
+  mLat = p.coords.latitude; mLng = p.coords.longitude;
   if (!mapaRealCargado) {
     document.getElementById('estado-mapa').innerText = `GPS OK (±${Math.round(p.coords.accuracy)}m)`;
   }
-  evaluarBlancos();
-  dibujarRadar();
+  evaluarBlancos(); dibujarRadar();
 }
-
 
 function iniciarSensores() {
   const v = document.getElementById('video');
@@ -229,30 +255,38 @@ window.addEventListener('resize', ajustarCanvas);
 function dibujarRadar() {
   const w = canvas.width, h = canvas.height, cx = w / 2, cy = h / 2, r = w / 2 - 6;
   ctx.clearRect(0, 0, w, h);
-  ctx.save(); ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.clip();
-  ctx.translate(cx, cy); ctx.rotate(-rumboAct * Math.PI / 180);
-  const esc = r / 90, mLatM = 111320, mLngM = 111320 * Math.cos(mLat * Math.PI / 180);
-  for (let c of calles) {
-    ctx.strokeStyle = c.tipo === 'avenida' ? '#64748b' : '#334155';
-    ctx.lineWidth = c.tipo === 'avenida' ? 8 : 5; ctx.lineCap = 'round';
-    ctx.beginPath();
-    for (let i = 0; i < c.geometry.length; i++) {
-      const pt = c.geometry[i], px = (pt.lon - mLng) * mLngM * esc, py = -(pt.lat - mLat) * mLatM * esc;
-      if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+  ctx.save();
+  ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.clip();
+  ctx.translate(cx, cy);
+  ctx.rotate(-rumboAct * Math.PI / 180);
+
+  const z = 17, n = Math.pow(2, z);
+  const xFloat = (mLng + 180) / 360 * n;
+  const yFloat = (1 - Math.log(Math.tan(mLat * Math.PI / 180) + 1 / Math.cos(mLat * Math.PI / 180)) / Math.PI) / 2 * n;
+  const txCentro = Math.floor(xFloat), tyCentro = Math.floor(yFloat);
+  const tamTesela = 256, offX = (xFloat - txCentro) * tamTesela, offY = (yFloat - tyCentro) * tamTesela;
+
+  for (let dy = -1; dy <= 1; dy++) {
+    for (let dx = -1; dx <= 1; dx++) {
+      const img = obtenerTesela(z, txCentro + dx, tyCentro + dy);
+      if (img.complete && img.naturalWidth > 0) {
+        ctx.drawImage(img, dx * tamTesela - offX, dy * tamTesela - offY, tamTesela, tamTesela);
+      }
     }
-    ctx.stroke();
   }
   ctx.restore();
-  ctx.strokeStyle = 'rgba(56,189,248,0.45)'; ctx.lineWidth = 1.5;
+
+  ctx.strokeStyle = 'rgba(56,189,248,0.55)'; ctx.lineWidth = 1.5;
   for (let i = 1; i <= 3; i++) { ctx.beginPath(); ctx.arc(cx, cy, (r / 3) * i, 0, Math.PI * 2); ctx.stroke(); }
   ctx.fillStyle = 'rgba(56,189,248,0.22)'; ctx.beginPath(); ctx.moveTo(cx, cy);
   ctx.arc(cx, cy, r, -Math.PI / 2 - 0.3, -Math.PI / 2 + 0.3); ctx.closePath(); ctx.fill();
   ctx.fillStyle = '#38bdf8'; ctx.beginPath(); ctx.arc(cx, cy, 6, 0, Math.PI * 2); ctx.fill();
+
   for (let id in rivales) {
     const rv = rivales[id];
     if ((rv.hp ?? 100) <= 0) continue;
     const res = calcDistAng(mLat, mLng, rv.lat, rv.lng);
-    const angRel = (res.ang - rumboAct - 90) * Math.PI / 180, dEsc = Math.min(r - 12, (res.dist / 90) * r);
+    const angRel = (res.ang - rumboAct - 90) * Math.PI / 180, dEsc = Math.min(r - 12, (res.dist / 110) * r);
     const ex = cx + Math.cos(angRel) * dEsc, ey = cy + Math.sin(angRel) * dEsc;
     ctx.fillStyle = '#ef4444'; ctx.beginPath(); ctx.arc(ex, ey, 7, 0, Math.PI * 2); ctx.fill();
     ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.stroke();
