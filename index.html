@@ -42,7 +42,7 @@ video{width:100%;height:100%;object-fit:cover}
 </div>
 <div id="visor">
   <video id="video" autoplay playsinline></video>
-  <div id="hud"><span class="hp" id="t-hp">HP: 100</span><span class="rumbo" id="t-rumbo">0°</span><span style="color:#facc15" id="t-ammo">Balas: 8/8</span><span class="ehp" id="t-kills">Kills: 0</span></div>
+  <div id="hud"><span class="hp" id="t-hp">HP: 100</span><span class="rumbo" id="t-rumbo">0°</span><span style="color:#facc15" id="t-ammo">8/8</span><span style="color:#fbbf24" id="t-pts">Zona: 0%</span><span class="ehp" id="t-kills">Kills: 0</span></div>
   <div id="alerta">¡ENEMIGO EN MIRA!</div>
   <div id="mirilla"></div>
   <div id="info">Esperando jugadores...</div>
@@ -143,6 +143,14 @@ function procesarBrujula(e, esAbs) {
     evaluarBlancos(); dibujarRadar();
   }
 }
+let zona = null, misPuntos = 0;
+
+function crearNuevaZona() {
+  const ang = Math.random() * Math.PI * 2;
+  const distGrados = 0.00042; // ~45 metros
+  const nuevaZona = { lat: mLat + Math.cos(ang) * distGrados, lng: mLng + Math.sin(ang) * distGrados };
+  fetch(`${DB_URL}/salas/${sala}/zona.json`, { method: 'PUT', body: JSON.stringify(nuevaZona) });
+}
 function iniciarRed() {
   setInterval(() => {
     fetch(`${DB_URL}/salas/${sala}/${miId}.json`, {
@@ -151,6 +159,22 @@ function iniciarRed() {
     }).catch(() => {});
     fetch(`${DB_URL}/salas/${sala}.json`).then(r => r.json()).then(data => {
       if (!data) return;
+      if (data.zona) {
+  zona = data.zona;
+  const distZona = calcDistAng(mLat, mLng, zona.lat, zona.lng).dist;
+  if (distZona <= 15 && miHP > 0) {
+    misPuntos = Math.min(100, misPuntos + 5);
+    document.getElementById('t-pts').innerText = `Zona: ${misPuntos}%`;
+    sonar('hit');
+    if (misPuntos >= 100) {
+      alert(`¡${miNombre} HA GANADO LA CAPTURA DE ZONA!`);
+      misPuntos = 0;
+      crearNuevaZona();
+    }
+  }
+} else {
+  crearNuevaZona();
+}
       if (data[miId] && data[miId].hp !== undefined) {
         if (data[miId].hp < miHP) {
           document.getElementById('visor').style.boxShadow = "inset 0 0 60px red";
@@ -288,6 +312,15 @@ function dibujarRadar() {
   ctx.fillStyle = 'rgba(56,189,248,0.22)'; ctx.beginPath(); ctx.moveTo(cx, cy);
   ctx.arc(cx, cy, r, -Math.PI / 2 - 0.3, -Math.PI / 2 + 0.3); ctx.closePath(); ctx.fill();
   ctx.fillStyle = '#38bdf8'; ctx.beginPath(); ctx.arc(cx, cy, 6, 0, Math.PI * 2); ctx.fill();
+  if (zona) {
+  const rz = calcDistAng(mLat, mLng, zona.lat, zona.lng);
+  const angZ = (rz.ang - rumboAct - 90) * Math.PI / 180;
+  const dEscZ = Math.min(r - 12, (rz.dist / 110) * r);
+  const zx = cx + Math.cos(angZ) * dEscZ, zy = cy + Math.sin(angZ) * dEscZ;
+  ctx.fillStyle = 'rgba(250, 204, 21, 0.25)';
+  ctx.beginPath(); ctx.arc(zx, zy, 18, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = '#facc15'; ctx.lineWidth = 2; ctx.stroke();
+}
   for (let id in rivales) {
     const rv = rivales[id]; if ((rv.hp ?? 100) <= 0) continue;
     const res = calcDistAng(mLat, mLng, rv.lat, rv.lng);
