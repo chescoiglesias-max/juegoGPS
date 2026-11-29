@@ -79,21 +79,33 @@ document.getElementById('btn-entrar').onclick = function() {
 
 function crearCrucetaInterior() {
   const pad = document.createElement('div');
-  pad.style.cssText = 'position:absolute;bottom:10px;left:10px;display:grid;grid-template-columns:repeat(3,32px);gap:4px;z-index:25';
-  [['',''],['▲','N'],['',''],['◀','O'],['▼','S'],['▶','E']].forEach(b => {
+  pad.style.cssText = 'position:absolute;bottom:10px;left:10px;display:grid;grid-template-columns:repeat(3,34px);gap:4px;z-index:25';
+  const teclas = [
+    ['', ''], ['▲', 'N'], ['', ''],
+    ['◀', 'O'], ['▼', 'S'], ['▶', 'E']
+  ];
+  teclas.forEach(item => {
     const el = document.createElement('button');
-    el.innerText = b;
-    el.style.cssText = b ? 'height:32px;background:#0f172a;border:1px solid #38bdf8;color:#38bdf8;border-radius:6px' : 'visibility:hidden';
-    if (b) el.onclick = () => {
-      gpsBloqueadoManual = true;
-      if (b === 'N') mLat += 0.00005; if (b === 'S') mLat -= 0.00005;
-      if (b === 'E') mLng += 0.00005; if (b === 'O') mLng -= 0.00005;
-      evaluarBlancos(); dibujarRadar();
-    };
+    el.innerText = item;
+    el.style.cssText = item ? 'height:34px;background:#0f172a;border:1px solid #38bdf8;color:#38bdf8;border-radius:6px;font-weight:bold' : 'visibility:hidden';
+    if (item) {
+      el.onclick = () => {
+        gpsBloqueadoManual = true;
+        const dir = item;
+        if (dir === 'N') mLat += 0.00008;
+        if (dir === 'S') mLat -= 0.00008;
+        if (dir === 'E') mLng += 0.00008;
+        if (dir === 'O') mLng -= 0.00008;
+        ultimaLatMapa = 0; // Fuerza a que el mapa real se mueva en cada paso
+        evaluarBlancos();
+        dibujarRadar();
+      };
+    }
     pad.appendChild(el);
   });
   document.getElementById('zona-inferior').appendChild(pad);
 }
+
 
 function crearNuevaZona() {
   const ang = Math.random() * Math.PI * 2;
