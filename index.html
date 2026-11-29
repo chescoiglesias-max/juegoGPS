@@ -49,21 +49,17 @@ video{width:100%;height:100%;object-fit:cover}
   <button id="btn-recarga">RECARGAR</button>
   <button id="btn-fuego">FUEGO</button>
 </div>
-<div id="zona-inferior">
-  <div id="estado-mapa">Radar Online</div>
-  <iframe id="capa-mapa"></iframe>
-  <canvas id="radar"></canvas>
-  <button id="btn-revivir">REVIVIR</button>
-</div>
-<script>
+  <div id="zona-inferior">
+ <script>
+
 const DB_URL = "https://firebasedatabase.app";
 
 let miId = "jug_" + Math.random().toString(36).substr(2, 6);
 let miNombre = "Jugador", sala = "ARTEIXO1", miHP = 100;
 let balas = 8, maxBalas = 8, recargando = false, misKills = 0, ultimoBotiquin = 0;
 let mLat = 43.3048, mLng = -8.5082, rumboAct = 0, usandoAbsoluta = false;
-let rivales = {}, blancoActual = null, mapaRealCargado = false, gpsBloqueadoManual = false;
-const cacheTeselas = {};
+let rivales = {}, blancoActual = null, gpsBloqueadoManual = false;
+let zona = null, misPuntos = 0, ultimaLatMapa = 0, ultimaLngMapa = 0;
 
 document.getElementById('btn-entrar').onclick = function() {
   if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
@@ -96,7 +92,14 @@ function crearCrucetaInterior() {
   document.getElementById('zona-inferior').appendChild(pad);
 }
 
-let ultimaLatMapa = 0, ultimaLngMapa = 0;
+function crearNuevaZona() {
+  const ang = Math.random() * Math.PI * 2;
+  const distGrados = 0.00038;
+  zona = { lat: mLat + Math.cos(ang) * distGrados, lng: mLng + Math.sin(ang) * distGrados };
+  dibujarRadar();
+  fetch(`${DB_URL}/salas/${sala}/zona.json`, { method: 'PUT', body: JSON.stringify(zona) }).catch(() => {});
+}
+
 function actualizarCapaMapa() {
   const mapa = document.getElementById('capa-mapa');
   mapa.style.transform = `rotate(${-rumboAct}deg)`;
@@ -112,7 +115,6 @@ function actualizarCapaMapa() {
 function alRecibirGPS(p) {
   if (gpsBloqueadoManual) return;
   mLat = p.coords.latitude; mLng = p.coords.longitude;
-  if (!mapaRealCargado) document.getElementById('estado-mapa').innerText = `GPS OK (±${Math.round(p.coords.accuracy)}m)`;
   evaluarBlancos(); dibujarRadar();
 }
 
@@ -122,9 +124,8 @@ function iniciarSensores() {
     navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" }, audio: false }).then(s => { v.srcObject = s; }).catch(() => {});
   }
   if ("geolocation" in navigator) {
-    document.getElementById('estado-mapa').innerText = "Buscando GPS...";
     navigator.geolocation.getCurrentPosition(alRecibirGPS, () => {}, { enableHighAccuracy: false, timeout: 6000, maximumAge: 30000 });
-    navigator.geolocation.watchPosition(alRecibirGPS, err => { document.getElementById('estado-mapa').innerText = "GPS: " + err.message; }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 2000 });
+    navigator.geolocation.watchPosition(alRecibirGPS, () => {}, { enableHighAccuracy: true, timeout: 15000, maximumAge: 2000 });
   }
   window.addEventListener('deviceorientationabsolute', e => procesarBrujula(e, true), true);
   window.addEventListener('deviceorientation', e => procesarBrujula(e, false), true);
@@ -143,38 +144,33 @@ function procesarBrujula(e, esAbs) {
     evaluarBlancos(); dibujarRadar();
   }
 }
-let zona = null, misPuntos = 0;
-
-function crearNuevaZona() {
-  const ang = Math.random() * Math.PI * 2;
-  const distGrados = 0.00042; // ~45 metros
-  const nuevaZona = { lat: mLat + Math.cos(ang) * distGrados, lng: mLng + Math.sin(ang) * distGrados };
-  fetch(`${DB_URL}/salas/${sala}/zona.json`, { method: 'PUT', body: JSON.stringify(nuevaZona) });
-}
 function iniciarRed() {
   setInterval(() => {
     fetch(`${DB_URL}/salas/${sala}/${miId}.json`, {
       method: 'PATCH',
       body: JSON.stringify({ nombre: miNombre, lat: mLat, lng: mLng, rumbo: Math.round(rumboAct), ts: Date.now() })
     }).catch(() => {});
+
     fetch(`${DB_URL}/salas/${sala}.json`).then(r => r.json()).then(data => {
-      if (!data) return;
-      if (data.zona) {
-  zona = data.zona;
-  const distZona = calcDistAng(mLat, mLng, zona.lat, zona.lng).dist;
-  if (distZona <= 15 && miHP > 0) {
-    misPuntos = Math.min(100, misPuntos + 5);
-    document.getElementById('t-pts').innerText = `Zona: ${misPuntos}%`;
-    sonar('hit');
-    if (misPuntos >= 100) {
-      alert(`¡${miNombre} HA GANADO LA CAPTURA DE ZONA!`);
-      misPuntos = 0;
-      crearNuevaZona();
-    }
-  }
-} else {
-  crearNuevaZona();
-}
+      if (!data) { crearNuevaZona(); return; }
+
+      if (data.zona && data.zona.lat) {
+        zona = data.zona;
+        const distZona = calcDistAng(mLat, mLng, zona.lat, zona.lng).dist;
+        if (distZona <= 18 && miHP > 0) {
+          misPuntos = Math.min(100, misPuntos + 5);
+          document.getElementById('t-pts').innerText = `Zona: ${misPuntos}%`;
+          sonar('hit');
+          if (misPuntos >= 100) {
+            alert(`¡${miNombre} HA GANADO LA CAPTURA DE ZONA!`);
+            misPuntos = 0;
+            crearNuevaZona();
+          }
+        }
+      } else {
+        crearNuevaZona();
+      }
+
       if (data[miId] && data[miId].hp !== undefined) {
         if (data[miId].hp < miHP) {
           document.getElementById('visor').style.boxShadow = "inset 0 0 60px red";
@@ -187,10 +183,16 @@ function iniciarRed() {
       } else {
         fetch(`${DB_URL}/salas/${sala}/${miId}.json`, { method: 'PATCH', body: JSON.stringify({ hp: 100 }) });
       }
+
       rivales = {};
       const ah = Date.now();
-      for (let id in data) if (id !== miId && data[id] && (ah - data[id].ts < 15000)) rivales[id] = data[id];
-      evaluarBlancos(); dibujarRadar();
+      for (let id in data) {
+        if (id !== miId && id !== 'zona' && data[id] && (ah - data[id].ts < 15000)) {
+          rivales[id] = data[id];
+        }
+      }
+      evaluarBlancos();
+      dibujarRadar();
     }).catch(() => {});
   }, 1000);
 }
@@ -260,7 +262,7 @@ function sonar(tipo) {
 document.getElementById('btn-fuego').onclick = function() {
   if (miHP <= 0 || recargando) return;
   if (balas <= 0) { sonar('vacio'); return; }
-  balas--; document.getElementById('t-ammo').innerText = `Balas: ${balas}/${maxBalas}`; sonar('tiro');
+  balas--; document.getElementById('t-ammo').innerText = `${balas}/${maxBalas}`; sonar('tiro');
   const v = document.getElementById('visor'); v.style.boxShadow = "inset 0 0 40px rgba(255,255,255,.6)";
   try { if (navigator.vibrate) navigator.vibrate(60); } catch (e) {}
   setTimeout(() => { v.style.boxShadow = "none"; }, 100);
@@ -274,8 +276,8 @@ document.getElementById('btn-fuego').onclick = function() {
 
 document.getElementById('btn-recarga').onclick = function() {
   if (recargando || balas === maxBalas) return;
-  recargando = true; document.getElementById('t-ammo').innerText = "Recargando..."; sonar('recarga');
-  setTimeout(() => { balas = maxBalas; recargando = false; document.getElementById('t-ammo').innerText = `Balas: ${balas}/${maxBalas}`; }, 1200);
+  recargando = true; document.getElementById('t-ammo').innerText = "..."; sonar('recarga');
+  setTimeout(() => { balas = maxBalas; recargando = false; document.getElementById('t-ammo').innerText = `${balas}/${maxBalas}`; }, 1200);
 };
 
 document.getElementById('btn-revivir').onclick = function() {
@@ -312,15 +314,19 @@ function dibujarRadar() {
   ctx.fillStyle = 'rgba(56,189,248,0.22)'; ctx.beginPath(); ctx.moveTo(cx, cy);
   ctx.arc(cx, cy, r, -Math.PI / 2 - 0.3, -Math.PI / 2 + 0.3); ctx.closePath(); ctx.fill();
   ctx.fillStyle = '#38bdf8'; ctx.beginPath(); ctx.arc(cx, cy, 6, 0, Math.PI * 2); ctx.fill();
-  if (zona) {
-  const rz = calcDistAng(mLat, mLng, zona.lat, zona.lng);
-  const angZ = (rz.ang - rumboAct - 90) * Math.PI / 180;
-  const dEscZ = Math.min(r - 12, (rz.dist / 110) * r);
-  const zx = cx + Math.cos(angZ) * dEscZ, zy = cy + Math.sin(angZ) * dEscZ;
-  ctx.fillStyle = 'rgba(250, 204, 21, 0.25)';
-  ctx.beginPath(); ctx.arc(zx, zy, 18, 0, Math.PI * 2); ctx.fill();
-  ctx.strokeStyle = '#facc15'; ctx.lineWidth = 2; ctx.stroke();
-}
+
+  if (zona && zona.lat) {
+    const rz = calcDistAng(mLat, mLng, zona.lat, zona.lng);
+    const angZ = (rz.ang - rumboAct - 90) * Math.PI / 180;
+    const dEscZ = Math.min(r - 16, (rz.dist / 110) * r);
+    const zx = cx + Math.cos(angZ) * dEscZ, zy = cy + Math.sin(angZ) * dEscZ;
+    ctx.fillStyle = 'rgba(250, 204, 21, 0.32)';
+    ctx.beginPath(); ctx.arc(zx, zy, 20, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#facc15'; ctx.lineWidth = 2.5; ctx.stroke();
+    ctx.fillStyle = '#facc15'; ctx.font = 'bold 10px sans-serif';
+    ctx.fillText(`ZONA (${rz.dist}m)`, zx - 22, zy - 24);
+  }
+
   for (let id in rivales) {
     const rv = rivales[id]; if ((rv.hp ?? 100) <= 0) continue;
     const res = calcDistAng(mLat, mLng, rv.lat, rv.lng);
