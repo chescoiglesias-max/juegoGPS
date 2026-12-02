@@ -109,7 +109,7 @@ function crearCrucetaInterior() {
 
 function crearNuevaZona() {
   const ang = Math.random() * Math.PI * 2;
-  const distGrados = 0.00038;
+  const distGrados = 0.00032; // ~35 metros reales
   zona = { lat: mLat + Math.cos(ang) * distGrados, lng: mLng + Math.sin(ang) * distGrados };
   dibujarRadar();
   fetch(`${DB_URL}/salas/${sala}/zona.json`, { method: 'PUT', body: JSON.stringify(zona) }).catch(() => {});
@@ -127,9 +127,16 @@ function actualizarCapaMapa() {
   document.getElementById('estado-mapa').innerText = "Sala " + sala + " • Mapa Real";
 }
 
+let primerGPSReal = false;
 function alRecibirGPS(p) {
   if (gpsBloqueadoManual) return;
   mLat = p.coords.latitude; mLng = p.coords.longitude;
+  if (!primerGPSReal) {
+    primerGPSReal = true;
+    if (!zona || calcDistAng(mLat, mLng, zona.lat, zona.lng).dist > 250) {
+      crearNuevaZona();
+    }
+  }
   evaluarBlancos(); dibujarRadar();
 }
 
@@ -334,7 +341,7 @@ function dibujarRadar() {
   if (zona && zona.lat) {
     const rz = calcDistAng(mLat, mLng, zona.lat, zona.lng);
     const angZ = (rz.ang - rumboAct - 90) * Math.PI / 180;
-    const dEscZ = Math.min(r - 16, (rz.dist / 110) * r);
+    const dEscZ = Math.min(r - 12, (rz.dist / 180) * r);
     const zx = cx + Math.cos(angZ) * dEscZ, zy = cy + Math.sin(angZ) * dEscZ;
     ctx.fillStyle = 'rgba(250, 204, 21, 0.32)';
     ctx.beginPath(); ctx.arc(zx, zy, 20, 0, Math.PI * 2); ctx.fill();
@@ -346,7 +353,8 @@ function dibujarRadar() {
   for (let id in rivales) {
     const rv = rivales[id]; if ((rv.hp ?? 100) <= 0) continue;
     const res = calcDistAng(mLat, mLng, rv.lat, rv.lng);
-    const angRel = (res.ang - rumboAct - 90) * Math.PI / 180, dEsc = Math.min(r - 12, (res.dist / 110) * r);
+    const angRel = (res.ang - rumboAct - 90) * Math.PI / 180;
+    const dEsc = Math.min(r - 12, (res.dist / 180) * r);
     const ex = cx + Math.cos(angRel) * dEsc, ey = cy + Math.sin(angRel) * dEsc;
     ctx.fillStyle = '#ef4444'; ctx.beginPath(); ctx.arc(ex, ey, 7, 0, Math.PI * 2); ctx.fill();
     ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.stroke();
